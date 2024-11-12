@@ -72,11 +72,11 @@ It can be run by double clicking the incon or executing
 
 The `BlueROV` class is a Python class designed to control and interact with a BlueROV (Blue Robotics’ Remote Operated Vehicle) using MAVLink protocol. It handles basic movements, gripper control, camera interaction, and light control.
 
-## Class: `BlueROV`
+## Class: `blue_rov.BlueROV`
 
 This class represents the BlueROV, enabling communication with the vehicle's autopilot and controlling key hardware components such as the gripper, lights, and camera.
 
-#### `BlueROV(rov_ip='192.168.2.1', rov_port='14550', gripper_servo_n=1, lights_servo_n=13, camera_port=5600)`
+#### `blue_rov.BlueROV(rov_ip='192.168.2.1', rov_port='14550', gripper_servo_n=1, lights_servo_n=13, camera_port=5600)`
 - **Description**: Initializes the `BlueROV` instance with essential connection parameters, such as the ROV's IP, port, gripper servo number, lights servo number, and camera port.
 - **Arguments**:
   - `rov_ip` (`str`): The IP address of the BlueROV.
