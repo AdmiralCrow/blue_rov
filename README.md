@@ -164,18 +164,14 @@ This class represents the BlueROV, enabling communication with the vehicle's aut
 - **Returns**:
   - `message` (`dict`): A dictionary with the state information returned by the MAVLink message.
 
----
-
-## Example Usage:
-Assuming you clonned this repository in the folder `blue_rov`. Run the example 
-```bash
-python blue_rov/rov_test.py
-```
 
 # Usage
 [Back to top](#table-of-contents)
 
-<!-- Usage section content goes here -->
+Assuming you clonned this repository in the folder `blue_rov`. Run the example 
+```bash
+python blue_rov/rov_test.py
+```
 
 # Features
 [Back to top](#table-of-contents)
