@@ -68,7 +68,109 @@ It can be run by double clicking the incon or executing
 ./QGroundControl.AppImage
 ```
 
+# BlueROV Class API Documentation
 
+The `BlueROV` class is a Python class designed to control and interact with a BlueROV (Blue Robotics’ Remote Operated Vehicle) using MAVLink protocol. It handles basic movements, gripper control, camera interaction, and light control.
+
+## Class: `BlueROV`
+
+This class represents the BlueROV, enabling communication with the vehicle's autopilot and controlling key hardware components such as the gripper, lights, and camera.
+
+#### `BlueROV(rov_ip='192.168.2.1', rov_port='14550', gripper_servo_n=1, lights_servo_n=13, camera_port=5600)`
+- **Description**: Initializes the `BlueROV` instance with essential connection parameters, such as the ROV's IP, port, gripper servo number, lights servo number, and camera port.
+- **Arguments**:
+  - `rov_ip` (`str`): The IP address of the BlueROV.
+  - `rov_port` (`str`): The communication port for the BlueROV.
+  - `gripper_servo_n` (`int`): The servo number for the gripper.
+  - `lights_servo_n` (`int`): The servo number for the lights.
+  - `camera_port` (`int`): The UDP port for receiving camera feed.
+
+### Attributes:
+
+- **`autopilot`** (`None` or `pymavlink.mavutil.mavlink_connection`): A connection to the autopilot (Pixhawk) that controls the BlueROV.
+- **`gripper`** (`Gripper` or `None`): The gripper object, which is used to control the gripper servo.
+- **`rov_ip`** (`str`): The IP address of the BlueROV (default: `'192.168.2.1'`).
+- **`rov_port`** (`str`): The port number for communication with the BlueROV (default: `'14550'`).
+- **`camera_port`** (`int`): The UDP port for the camera feed (default: `5600`).
+- **`lights_servo_n`** (`int`): The servo number for controlling the lights (default: `13`).
+- **`gripper_servo_n`** (`int`): The servo number for controlling the gripper (default: `1`).
+
+### Methods:
+
+
+#### `connect()`
+- **Description**: Establishes a connection to the BlueROV's autopilot using MAVLink.
+- **Usage**: Typically called when setting up the `BlueROV`.
+- **Returns**: `None`
+
+#### `set_gripper_connect(servo_n)`
+- **Description**: Connects the gripper to the autopilot via the specified servo number.
+- **Arguments**:
+  - `servo_n` (`int`): The servo number for the gripper.
+- **Returns**: `None`
+
+#### `arm()`
+- **Description**: Arms the BlueROV, making it ready for movement.
+- **Usage**: Used before sending movement commands to the ROV.
+- **Returns**: `None`
+
+#### `disarm()`
+- **Description**: Disarms the BlueROV, stopping all movements and making it safe for handling.
+- **Usage**: Used after completing operations to stop the vehicle.
+- **Returns**: `None`
+
+#### `move(x, y, z, yaw, button=0)`
+- **Description**: Moves the BlueROV based on the given control parameters.
+- **Arguments**:
+  - `x` (`int`): X-axis control (clip between -100 to 100).
+  - `y` (`int`): Y-axis control (clip between -100 to 100).
+  - `z` (`int`): Z-axis control (clip between -100 to 100).
+  - `yaw` (`int`): Yaw control (clip between -100 to 100).
+  - `button` (`int`): Button control (optional).
+- **Returns**: `None`
+
+#### `look_at(tilt=0, roll=0, pan=0)`
+- **Description**: Commands the BlueROV camera to adjust its orientation to specific tilt, roll, and pan angles.
+- **Arguments**:
+  - `tilt` (`int`): Tilt angle in degrees (0 is forward, range: -45 to 45).
+  - `roll` (`int`): Roll angle (currently not working).
+  - `pan` (`int`): Pan angle (currently not working).
+- **Returns**: `None`
+
+#### `open_gripper()`
+- **Description**: Opens the gripper by sending the appropriate control signal to the connected servo.
+- **Returns**: `None`
+
+#### `close_gripper()`
+- **Description**: Closes the gripper by sending the appropriate control signal to the connected servo.
+- **Returns**: `None`
+
+#### `set_lights(intensity)`
+- **Description**: Controls the intensity of the BlueROV's lights. Sends a PWM signal to the lights' servo.
+- **Arguments**:
+  - `intensity` (`int`): The desired intensity of the lights (range: 0 to 100). 
+- **Returns**: `None`
+
+#### `get_image()`
+- **Description**: Retrieves the current image frame from the BlueROV's camera.
+- **Returns**:
+  - `frame` (`numpy.ndarray` or `None`): The current camera frame as a NumPy array in BGR format. `None` if no image is available.
+  - `ret` (`bool`): `True` if the image was successfully retrieved, `False` otherwise.
+
+#### `get_state(type=None)`
+- **Description**: Retrieves state information from the BlueROV via MAVLink.
+- **Arguments**:
+  - `type` (`str`): The MAVLink message type (optional). For details on types, refer to the [`state_message.py`](https://github.com/FIU-MoRA-Lab/BlueroboticsROV/blob/main/test_files/state_message.py) for examples.
+- **Returns**:
+  - `message` (`dict`): A dictionary with the state information returned by the MAVLink message.
+
+---
+
+## Example Usage:
+Assuming you clonned this repository in the folder `blue_rov`. Run the example 
+```bash
+python blue_rov/rov_test.py
+```
 
 # Usage
 [Back to top](#table-of-contents)
