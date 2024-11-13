@@ -119,7 +119,10 @@ def move(autopilot, x, y, z, yaw, button=0):
 if __name__ == '__main__':
     # Connect to the autopilot (Pixhawk) at the given IP and port
     autopilot = connect_to_autopilot('192.168.2.1', '14550')
-
+    import time
+    for servo in range(18):
+        autopilot.set_servo(servo, 1500)
+        time.sleep(1)
     # Move the ROV forward with a slight tilt
     move(autopilot, 50, 0, 500, 0)  # Move forward along X-axis, no Y, neutral Z, no yaw
 

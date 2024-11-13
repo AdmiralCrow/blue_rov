@@ -1,4 +1,4 @@
-from helpers import camera, gripper, utils
+from .helpers import camera, gripper, utils
 
 #Main BlueROV class
 class BlueROV:
