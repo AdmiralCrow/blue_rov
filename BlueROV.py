@@ -1,5 +1,9 @@
-from .helpers import camera, gripper, utils
-
+try:
+    from .helpers import camera, gripper, utils
+    print('Imported as package')
+except:
+    from helpers import camera, gripper, utils
+    print('Imported absolutely')
 #Main BlueROV class
 class BlueROV:
     """BlueRov class prototype. Intended to cast the basic robot movements and store essential information"""

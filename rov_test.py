@@ -7,7 +7,7 @@ It also includes a parallel thread to handle live video streaming from the ROV's
 """
 
 # Import necessary libraries
-from BlueROV import BlueROV     # Import the BlueROV class from the helper_rov module
+from BlueROV import BlueROV             # Import the BlueROV class from the helper_rov module
 import time                             # Import the time module for time-related functions
 import cv2                              # Import OpenCV library for image processing
 import threading                        # Import threading to handle parallel video streaming
