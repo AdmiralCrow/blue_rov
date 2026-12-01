@@ -31,9 +31,12 @@ import time
 import signal
 import atexit
 import cv2
+import numpy as np
+from datetime import datetime
 
 THRUST = 25
 HEARTBEAT_TIMEOUT = 5
+SONAR_SAMPLES = 1024
 
 SONAR_IP = '192.168.2.2'
 SONAR_PORT = 9092
@@ -114,8 +117,7 @@ def video_loop(rov):
 
 def sonar_loop(sonar_dev):
     global running, sonar_scanning
-    import numpy as np
-    scan_data = np.zeros((400, 1200), dtype=np.uint8)
+    scan_data = np.zeros((400, SONAR_SAMPLES), dtype=np.uint8)
 
     while running:
         if not sonar_scanning:
@@ -127,22 +129,30 @@ def sonar_loop(sonar_dev):
                 break
             response = sonar_dev.transmitAngle(angle)
             if response:
-                scan_data[angle] = np.frombuffer(response.data, dtype=np.uint8)[:1200]
+                samples = np.frombuffer(response.data, dtype=np.uint8)
+                n = min(len(samples), SONAR_SAMPLES)
+                scan_data[angle, :n] = samples[:n]
 
         if sonar_scanning:
             img_size = 400
             sonar_img = np.zeros((img_size, img_size), dtype=np.uint8)
             for angle in range(400):
                 theta = angle * 2 * np.pi / 400
-                for r_idx in range(0, 1200, 3):
-                    x = int(img_size / 2 + (r_idx / 1200) * (img_size / 2) * np.cos(theta))
-                    y = int(img_size / 2 + (r_idx / 1200) * (img_size / 2) * np.sin(theta))
+                for r_idx in range(0, SONAR_SAMPLES, 3):
+                    x = int(img_size / 2 + (r_idx / SONAR_SAMPLES) * (img_size / 2) * np.cos(theta))
+                    y = int(img_size / 2 + (r_idx / SONAR_SAMPLES) * (img_size / 2) * np.sin(theta))
                     if 0 <= x < img_size and 0 <= y < img_size:
                         sonar_img[y, x] = scan_data[angle, r_idx]
 
             colored = cv2.applyColorMap(sonar_img, cv2.COLORMAP_JET)
             cv2.imshow('Ping360 Sonar', colored)
             cv2.waitKey(1)
+
+            os.makedirs('sonar_data', exist_ok=True)
+            ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+            np.save(f'sonar_data/scan_{ts}.npy', scan_data)
+            cv2.imwrite(f'sonar_data/scan_{ts}.png', colored)
+            print(f"Scan saved: sonar_data/scan_{ts}")
 
     cv2.destroyWindow('Ping360 Sonar')
 
@@ -235,9 +245,12 @@ if __name__ == "__main__":
                     if sonar:
                         response = sonar.transmitAngle(0)
                         if response:
-                            data = response.data
-                            strongest = max(data) if data else 0
-                            print(f"Ping forward: {len(data)} samples, strongest echo: {strongest}")
+                            data = np.frombuffer(response.data, dtype=np.uint8)
+                            strongest = int(data.max()) if len(data) else 0
+                            os.makedirs('sonar_data', exist_ok=True)
+                            ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+                            np.save(f'sonar_data/ping_{ts}.npy', data)
+                            print(f"Ping forward: {len(data)} samples, strongest: {strongest} — saved sonar_data/ping_{ts}.npy")
                         else:
                             print("Sonar: no response")
                     else:
