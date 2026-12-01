@@ -1,0 +1,245 @@
+"""
+BlueROV Keyboard Controller
+
+WASD-style controls:
+    W = Forward        S = Backward
+    A = Strafe Left    D = Strafe Right
+    Space = Ascend     C = Descend
+    Q = Rotate Left    E = Rotate Right
+
+    L = Toggle lights on/off
+    P = Toggle arm/disarm
+    R = Single sonar ping (forward)
+    T = Toggle continuous sonar scanning
+    ESC = Stop and exit
+"""
+
+import os
+import sys
+
+if sys.platform == 'darwin' and 'DYLD_LIBRARY_PATH' not in os.environ:
+    homebrew_lib = '/opt/homebrew/lib'
+    if os.path.isdir(homebrew_lib):
+        os.environ['DYLD_LIBRARY_PATH'] = homebrew_lib
+        os.execv(sys.executable, [sys.executable] + sys.argv)
+
+from BlueROV import BlueROV
+from pynput import keyboard
+from brping import Ping360
+import threading
+import time
+import cv2
+
+THRUST = 25
+
+SONAR_IP = '192.168.2.2'
+SONAR_PORT = 9092
+
+keys_pressed = set()
+running = True
+lights_on = False
+armed = False
+sonar = None
+sonar_scanning = False
+
+def on_press(key):
+    try:
+        keys_pressed.add(key.char)
+    except AttributeError:
+        keys_pressed.add(key)
+
+def on_release(key):
+    global running
+    if key == keyboard.Key.esc:
+        running = False
+        return False
+    try:
+        keys_pressed.discard(key.char)
+    except AttributeError:
+        keys_pressed.discard(key)
+
+def get_movement():
+    x = y = z = yaw = 0
+
+    if 'w' in keys_pressed:
+        x += THRUST
+    if 's' in keys_pressed:
+        x -= THRUST
+    if 'a' in keys_pressed:
+        y -= THRUST
+    if 'd' in keys_pressed:
+        y += THRUST
+    if keyboard.Key.space in keys_pressed:
+        z += THRUST
+    if 'c' in keys_pressed:
+        z -= THRUST
+    if 'q' in keys_pressed:
+        yaw -= THRUST
+    if 'e' in keys_pressed:
+        yaw += THRUST
+
+    return x, y, z, yaw
+
+def video_loop(rov):
+    global running
+    while running:
+        frame, ret = rov.get_image()
+        if ret:
+            cv2.imshow('BlueROV Camera', frame)
+        if cv2.waitKey(20) & 0xFF == 27:
+            running = False
+            break
+    cv2.destroyAllWindows()
+
+def sonar_loop(sonar_dev):
+    global running, sonar_scanning
+    import numpy as np
+    scan_data = np.zeros((400, 1200), dtype=np.uint8)
+
+    while running:
+        if not sonar_scanning:
+            time.sleep(0.1)
+            continue
+
+        for angle in range(400):
+            if not running or not sonar_scanning:
+                break
+            response = sonar_dev.transmitAngle(angle)
+            if response:
+                scan_data[angle] = np.frombuffer(response.data, dtype=np.uint8)[:1200]
+
+        if sonar_scanning:
+            img_size = 400
+            sonar_img = np.zeros((img_size, img_size), dtype=np.uint8)
+            for angle in range(400):
+                theta = angle * 2 * np.pi / 400
+                for r_idx in range(0, 1200, 3):
+                    x = int(img_size / 2 + (r_idx / 1200) * (img_size / 2) * np.cos(theta))
+                    y = int(img_size / 2 + (r_idx / 1200) * (img_size / 2) * np.sin(theta))
+                    if 0 <= x < img_size and 0 <= y < img_size:
+                        sonar_img[y, x] = scan_data[angle, r_idx]
+
+            colored = cv2.applyColorMap(sonar_img, cv2.COLORMAP_JET)
+            cv2.imshow('Ping360 Sonar', colored)
+            cv2.waitKey(1)
+
+    cv2.destroyWindow('Ping360 Sonar')
+
+if __name__ == "__main__":
+    print("Close QGroundControl if it's open!")
+    print()
+    print("Controls:")
+    print("  W/S     = Forward / Backward")
+    print("  A/D     = Strafe Left / Right")
+    print("  Space/C = Ascend / Descend")
+    print("  Q/E     = Rotate Left / Right")
+    print("  L       = Toggle lights")
+    print("  P       = Toggle arm/disarm")
+    print("  R       = Single sonar ping (forward)")
+    print("  T       = Toggle continuous sonar scanning")
+    print("  ESC     = Stop and exit")
+    print()
+
+    rov = BlueROV(
+        rov_ip='192.168.2.1',
+        rov_port='14550',
+        gripper_servo_n=2,
+        lights_servo_n=13,
+        camera_port=4777
+    )
+
+    with rov:
+        rov.set_lights(0)
+
+        try:
+            sonar = Ping360()
+            sonar.connect_udp(SONAR_IP, SONAR_PORT)
+            if sonar.initialize():
+                print("Ping360 sonar connected!")
+            else:
+                print("Ping360 found but failed to initialize")
+                sonar = None
+        except Exception as e:
+            print(f"Sonar not available ({e})")
+            sonar = None
+
+        try:
+            video_thread = threading.Thread(target=video_loop, args=(rov,))
+            video_thread.daemon = True
+            video_thread.start()
+            print("Camera started.")
+        except Exception as e:
+            video_thread = None
+            print(f"Camera failed ({e})")
+
+        sonar_thread = None
+        if sonar:
+            sonar_thread = threading.Thread(target=sonar_loop, args=(sonar,))
+            sonar_thread.daemon = True
+            sonar_thread.start()
+
+        print("Press P to arm. ESC to quit.")
+
+        listener = keyboard.Listener(on_press=on_press, on_release=on_release)
+        listener.start()
+
+        try:
+            while running:
+                x, y, z, yaw = get_movement()
+                rov.move(x, y, z, yaw)
+
+                if 'l' in keys_pressed:
+                    keys_pressed.discard('l')
+                    lights_on = not lights_on
+                    rov.set_lights(100 if lights_on else 0)
+                    print(f"Lights {'ON' if lights_on else 'OFF'}")
+
+                if 'r' in keys_pressed:
+                    keys_pressed.discard('r')
+                    if sonar:
+                        response = sonar.transmitAngle(0)
+                        if response:
+                            data = response.data
+                            strongest = max(data) if data else 0
+                            print(f"Ping forward: {len(data)} samples, strongest echo: {strongest}")
+                        else:
+                            print("Sonar: no response")
+                    else:
+                        print("Sonar not connected")
+
+                if 't' in keys_pressed:
+                    keys_pressed.discard('t')
+                    if sonar:
+                        sonar_scanning = not sonar_scanning
+                        print(f"Continuous sonar {'ON' if sonar_scanning else 'OFF'}")
+                    else:
+                        print("Sonar not connected")
+
+                if 'p' in keys_pressed:
+                    keys_pressed.discard('p')
+                    armed = not armed
+                    if armed:
+                        rov.arm()
+                        print("ARMED")
+                    else:
+                        rov.move(0, 0, 0, 0)
+                        rov.disarm()
+                        print("DISARMED")
+
+                time.sleep(0.05)
+
+        except KeyboardInterrupt:
+            pass
+
+        print("\nStopping...")
+        running = False
+        rov.move(0, 0, 0, 0)
+        rov.set_lights(0)
+        rov.disarm()
+        sonar_scanning = False
+        listener.stop()
+        if video_thread:
+            video_thread.join(timeout=2)
+        if sonar_thread:
+            sonar_thread.join(timeout=2)
+        print("Done.")

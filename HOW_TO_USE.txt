@@ -1,0 +1,486 @@
+================================================================================
+                     HOW TO USE THE BLUE_ROV PYTHON PACKAGE
+================================================================================
+
+This guide explains how to install, configure, and use the blue_rov Python
+package to control a BlueROV2 underwater vehicle.
+
+
+================================================================================
+1. PREREQUISITES
+================================================================================
+
+  - Operating System: Ubuntu 20.04/22.04 (Linux) or macOS (tested on Apple Silicon)
+  - Python 3.10 or later
+  - A BlueROV2, fully assembled with charged batteries
+  - Tether connected through the FXTI (Fathom-X Tether Interface) to your
+    computer via Ethernet
+  - QGroundControl installed for initial ROV setup (servo mapping, firmware)
+
+
+================================================================================
+2. INSTALLATION
+================================================================================
+
+  Step 1 - Clone the repository:
+
+      git clone https://github.com/FIU-MoRA-Lab/BlueroboticsROV.git blue_rov
+      cd blue_rov
+
+  Step 2 - Create a virtual environment (recommended):
+
+      python3 -m venv ~/bluerov-env
+      source ~/bluerov-env/bin/activate
+
+  Step 3 - Install GStreamer and system dependencies:
+
+    ON UBUNTU:
+
+      sudo apt-get install gstreamer-1.0 gstreamer1.0-dev
+      sudo apt-get install python3-gi python-gst-1.0
+      sudo apt-get install libgirepository1.0-dev libcairo2-dev
+      sudo apt-get install gir1.2-gstreamer-1.0
+
+    ON macOS (using Homebrew):
+
+      brew install pygobject3 gtk+3
+      brew install gstreamer gst-plugins-base gst-plugins-good gst-plugins-bad
+
+      NOTE: If pip fails with "Compiler cc cannot compile programs", you
+      need Xcode command line tools and must set the macOS SDK path:
+
+          xcode-select --install
+          export SDKROOT=$(ls -d /Library/Developer/CommandLineTools/SDKs/MacOSX1*.sdk | tail -1)
+          export CC=clang
+
+      This is a known issue on newer macOS versions where the default SDK
+      (beta) is incompatible with Meson builds. The exports only need to
+      be set during installation, not when running scripts afterwards.
+
+  Step 4 - Install Python dependencies:
+
+      pip install -r requirements.txt
+
+    This installs: numpy, opencv-python, opencv-contrib-python, PyGObject,
+    and pymavlink.
+
+  Step 5 - Verify GStreamer works:
+
+      python3 -c "import gi; gi.require_version('Gst', '1.0')"
+
+    If no errors appear, the installation is correct.
+
+
+================================================================================
+3. NETWORK SETUP
+================================================================================
+
+  Your computer must be on the same network as the ROV. There are two
+  connection methods depending on your FXTI hardware version.
+
+  METHOD A — Wi-Fi (newer FXTI with built-in Wi-Fi hotspot):
+  -----------------------------------------------------------
+
+  1. Power on the BlueROV (the FXTI must be connected to the ROV via tether).
+  2. On your computer, open Wi-Fi settings and look for a network named
+     "BlueOS" followed by a number (e.g., "BlueOS (873770)").
+  3. Connect to it. The default password is: blueosap
+  4. Your computer will get an IP address automatically via DHCP.
+  5. Verify the connection:
+       ping 192.168.2.2
+
+     NOTE: You will lose internet access while connected to the BlueOS
+     Wi-Fi network. This is normal.
+
+  METHOD B — Ethernet (older FXTI with RJ45 Ethernet port):
+  ----------------------------------------------------------
+
+  1. Power on the BlueROV.
+  2. Connect the FXTI to your computer via Ethernet cable. If your
+     computer has no Ethernet port, use a USB-to-Ethernet adapter.
+  3. Set your Ethernet interface to:
+       - IP Address:  192.168.2.1
+       - Subnet Mask: 255.255.255.0
+
+     On Ubuntu (command line):
+       sudo ip addr add 192.168.2.1/24 dev <your-ethernet-interface>
+       sudo ip link set <your-ethernet-interface> up
+
+     On macOS:
+       Go to System Settings > Network > your Ethernet adapter > Details >
+       TCP/IP. Set "Configure IPv4" to "Manually", IP to 192.168.2.1,
+       Subnet Mask to 255.255.255.0, and leave Router blank.
+
+       Or via command line:
+       sudo ifconfig <your-ethernet-interface> 192.168.2.1 netmask 255.255.255.0 up
+
+  4. Verify the connection:
+       ping 192.168.2.2
+
+     If you get replies, the connection is working.
+
+
+================================================================================
+4. BEFORE RUNNING ANY SCRIPT
+================================================================================
+
+  IMPORTANT: Close QGroundControl before running Python scripts!
+  QGroundControl uses the same MAVLink port and will conflict.
+
+  Verify your connection parameters at these web pages:
+    - MAVLink IP/port:  http://192.168.2.2/vehicle/endpoints
+    - Camera port:      http://192.168.2.2/vehicle/video-manager
+
+
+================================================================================
+5. BASIC USAGE
+================================================================================
+
+  The main class is BlueROV, imported from BlueROV.py. The recommended way
+  to use it is with Python's context manager (the "with" statement), which
+  handles connection, setup, and cleanup automatically.
+
+  MINIMAL EXAMPLE:
+  ----------------
+
+      from BlueROV import BlueROV
+      import time
+
+      rov = BlueROV(
+          rov_ip='192.168.2.1',
+          rov_port='14550',
+          gripper_servo_n=2,
+          lights_servo_n=13,
+          camera_port=4777
+      )
+
+      with rov:
+          rov.arm()
+          time.sleep(1)
+
+          # Move forward for 2 seconds
+          rov.move(50, 0, 0, 0)
+          time.sleep(2)
+          rov.move(0, 0, 0, 0)    # Stop
+
+          rov.disarm()
+
+  When you enter the "with" block, the following happens automatically:
+    - Connects to the autopilot via MAVLink
+    - Initializes the gripper
+    - Starts the camera video pipeline
+    - Centers the camera gimbal
+
+  When the "with" block exits, the following happens automatically:
+    - Centers the camera gimbal
+    - Turns off the lights
+    - Disarms the ROV
+    - Closes the connection
+
+
+================================================================================
+6. CONSTRUCTOR PARAMETERS
+================================================================================
+
+  BlueROV(rov_ip, rov_port, gripper_servo_n, lights_servo_n, camera_port)
+
+  Parameter          Default        Description
+  ---------------    -----------    ------------------------------------------
+  rov_ip             192.168.2.1    ROV IP address
+  rov_port           14550          MAVLink communication port
+  gripper_servo_n    1              Gripper servo number (usually 1 or 2)
+  lights_servo_n     13             Lights servo number
+  camera_port        5600           Camera UDP video stream port
+
+  Check the correct values for your specific ROV using QGroundControl
+  and the ROV web interface at http://192.168.2.2.
+
+
+================================================================================
+7. ARMING AND DISARMING
+================================================================================
+
+  The ROV must be armed before it responds to movement commands.
+
+      rov.arm()       # Enable motors
+      rov.disarm()    # Disable motors (safe for handling)
+
+  Both calls block until the autopilot confirms the action.
+  Always disarm when finished. The context manager does this automatically.
+
+
+================================================================================
+8. MOVEMENT CONTROLS
+================================================================================
+
+  COMMAND:
+      rov.move(x, y, z, yaw)
+
+  AXES:
+      x    = Forward (+) / Backward (-)       Range: -100 to 100
+      y    = Right (+) / Left (-)             Range: -100 to 100
+      z    = Up (+) / Down (-)                Range: -100 to 100
+      yaw  = Clockwise (+) / Counter-CW (-)   Range: -100 to 100
+
+  Values are percentages of thrust (clipped to +/-90 internally for safety).
+
+  EXAMPLES:
+      rov.move(50, 0, 0, 0)       # Move forward at 50% thrust
+      rov.move(0, 0, 0, 0)        # Stop all movement
+      rov.move(0, -30, 0, 0)      # Strafe left at 30%
+      rov.move(0, 0, 40, 0)       # Ascend at 40%
+      rov.move(0, 0, -40, 0)      # Descend at 40%
+      rov.move(0, 0, 0, 25)       # Rotate clockwise at 25%
+      rov.move(30, 0, 0, 10)      # Forward + clockwise turn
+
+  IMPORTANT: move() sends a single command. The ROV continues at that
+  thrust until you send another command. Send rov.move(0,0,0,0) to stop.
+
+  TIMED MOVE PATTERN:
+      rov.move(50, 0, 0, 0)       # Start moving forward
+      time.sleep(3)                # Hold for 3 seconds
+      rov.move(0, 0, 0, 0)        # Stop
+
+
+================================================================================
+9. CAMERA AND VIDEO
+================================================================================
+
+  GETTING A SINGLE FRAME:
+
+      frame, ret = rov.get_image()
+      if ret:
+          # frame is a numpy array in BGR format (height x width x 3)
+          print(f"Frame shape: {frame.shape}")
+      else:
+          print("No frame available yet")
+
+  The first few calls may return None while the pipeline starts.
+  Poll until a frame arrives:
+
+      frame, ret = rov.get_image()
+      while not ret:
+          frame, ret = rov.get_image()
+          time.sleep(0.02)
+
+  LIVE VIDEO STREAM (in a separate thread):
+
+      import cv2
+      import threading
+
+      VIDEO_RUNNING = True
+
+      def video_loop(rov):
+          global VIDEO_RUNNING
+          while VIDEO_RUNNING:
+              frame, ret = rov.get_image()
+              if ret:
+                  cv2.imshow('BlueROV Camera', frame)
+                  cv2.waitKey(20)
+          cv2.destroyAllWindows()
+
+      thread = threading.Thread(target=video_loop, args=(rov,))
+      thread.daemon = True
+      thread.start()
+
+      # ... do other ROV operations here ...
+
+      VIDEO_RUNNING = False
+      thread.join()
+
+  CAMERA TILT (GIMBAL):
+
+      rov.look_at(tilt=0)       # Center (forward)
+      rov.look_at(tilt=45)      # Look up (maximum)
+      rov.look_at(tilt=-45)     # Look down (maximum)
+
+  Tilt range: -45 to 45 degrees. Roll and pan are not implemented.
+
+
+================================================================================
+10. LIGHTS
+================================================================================
+
+      rov.set_lights(100)    # Full brightness
+      rov.set_lights(50)     # Half brightness
+      rov.set_lights(0)      # Off
+
+  Intensity range: 0 (off) to 100 (full brightness).
+
+
+================================================================================
+11. GRIPPER
+================================================================================
+
+      rov.open_gripper()     # Open the gripper
+      rov.close_gripper()    # Close the gripper
+
+  If the gripper does not respond, the servo number may be wrong. Common
+  values are 1 or 2. To find the correct number, run:
+
+      python helpers/gripper.py
+
+  This cycles through servos 0-19 — watch which one moves the gripper,
+  then set gripper_servo_n accordingly.
+
+
+================================================================================
+12. READING ROV STATE (TELEMETRY)
+================================================================================
+
+      state = rov.get_state()                     # Any MAVLink message
+      attitude = rov.get_state(type='ATTITUDE')    # Specific message type
+
+  Common message types:
+    HEARTBEAT              - Connection alive indicator
+    ATTITUDE               - Roll, pitch, yaw angles
+    SYS_STATUS             - Battery voltage, current, capacity
+    SCALED_PRESSURE        - Depth/pressure sensor
+    VFR_HUD                - Heading, speed, altitude, climb rate
+    RAW_IMU                - Accelerometer, gyroscope, magnetometer
+
+  NOTE: get_state() blocks until a matching message arrives. If you request
+  a rare message type, it may hang.
+
+
+================================================================================
+13. KEYBOARD CONTROLLER (WASD CONTROLS)
+================================================================================
+
+  keyboard_control.py lets you drive the ROV in real time using video
+  game-style keyboard controls.
+
+  INSTALL DEPENDENCIES:
+
+      pip install pynput bluerobotics-ping
+
+  RUN:
+
+      source ~/bluerov-env/bin/activate
+      python keyboard_control.py
+
+  If the camera shows GStreamer library errors on macOS, run with:
+
+      DYLD_LIBRARY_PATH=/opt/homebrew/lib python3 keyboard_control.py
+
+  CONTROLS:
+
+      W          Forward
+      S          Backward
+      A          Strafe left
+      D          Strafe right
+      Space      Ascend
+      C          Descend
+      Q          Rotate left (counterclockwise)
+      E          Rotate right (clockwise)
+      L          Toggle lights on/off
+      P          Toggle arm/disarm
+      R          Single sonar ping (forward direction)
+      T          Toggle continuous sonar scanning
+      ESC        Stop and exit
+
+  You can hold multiple keys at once (e.g., W+D to move forward-right).
+
+  The thrust power is set by the THRUST variable at the top of the script
+  (default 25%). Increase it for faster movement, decrease for finer
+  control.
+
+  WINDOWS:
+
+  The controller opens two display windows when available:
+    - "BlueROV Camera"  — live video feed from the onboard camera
+    - "Ping360 Sonar"   — top-down radial sonar view (when T is active)
+
+  The sonar connects to the Ping360 at 192.168.2.2:9092. If no sonar is
+  detected, the controls still work without it.
+
+
+================================================================================
+14. FULL EXAMPLE MISSION
+================================================================================
+
+  See the included example files:
+
+  rov_test.py  - Comprehensive tutorial demonstrating lights, camera tilt,
+                 gripper, movement in all directions, and live video
+                 streaming in a separate thread.
+
+  test.py      - Quick maneuver: descend, do a 360-degree yaw, ascend.
+                 Shows a simple timed-move helper pattern.
+
+  To run either example (activate the virtual environment first):
+
+      source ~/bluerov-env/bin/activate
+      python rov_test.py
+      python test.py
+
+
+================================================================================
+15. TROUBLESHOOTING
+================================================================================
+
+  PROBLEM: ping 192.168.2.2 fails
+  SOLUTION: Check that the ROV is powered on, FXTI is connected, the
+            Ethernet cable is seated, and your IP is set to 192.168.2.1/24.
+
+  PROBLEM: MAVLink connection refused or times out
+  SOLUTION: Close QGroundControl. Verify the port at
+            http://192.168.2.2/vehicle/endpoints.
+
+  PROBLEM: get_image() always returns None
+  SOLUTION: Verify camera port at http://192.168.2.2/vehicle/video-manager.
+            Make sure GStreamer is installed. Check that no other app is
+            consuming the stream.
+
+  PROBLEM: ROV won't arm
+  SOLUTION: Check battery level. Use QGroundControl to check arming
+            pre-checks. Disable GPS pre-arm checks for underwater use.
+
+  PROBLEM: GStreamer errors / "Failed to load shared library" (macOS)
+  SOLUTION: Run the script with the library path:
+              DYLD_LIBRARY_PATH=/opt/homebrew/lib python3 keyboard_control.py
+
+  PROBLEM: Sonar not connecting
+  SOLUTION: Check sonar availability at http://192.168.2.2. The Ping360
+            typically uses UDP port 9092. Verify the sonar is enabled in
+            BlueOS under the sensor/peripheral settings.
+
+  PROBLEM: Lights don't respond
+  SOLUTION: Verify lights_servo_n in QGroundControl (usually 13).
+
+  PROBLEM: move() has no effect
+  SOLUTION: Make sure the ROV is armed first with rov.arm().
+
+  PROBLEM: pip install fails with "Compiler cc cannot compile programs" (macOS)
+  SOLUTION: Install Xcode command line tools (xcode-select --install) and set
+            the SDK path before pip install:
+              export SDKROOT=$(ls -d /Library/Developer/CommandLineTools/SDKs/MacOSX1*.sdk | tail -1)
+              export CC=clang
+            Then retry: pip install -r requirements.txt
+
+  PROBLEM: numpy version error / "Requires-Python >=3.10" (macOS)
+  SOLUTION: Upgrade Python to 3.10+. On Mac: brew install python@3.12
+            Then create a new venv: python3.12 -m venv ~/bluerov-env
+
+
+================================================================================
+16. API QUICK REFERENCE
+================================================================================
+
+  BlueROV(rov_ip, rov_port, gripper_servo_n, lights_servo_n, camera_port)
+   |
+   |-- connect()                      Connect to autopilot via MAVLink
+   |-- set_gripper_connect(servo_n)   Initialize gripper on servo
+   |-- arm()                          Enable motors
+   |-- disarm()                       Disable motors
+   |-- move(x, y, z, yaw)            Thruster control (-100 to 100 each)
+   |-- look_at(tilt, roll, pan)       Gimbal control (tilt: -45 to 45)
+   |-- open_gripper()                 Open the gripper
+   |-- close_gripper()                Close the gripper
+   |-- set_lights(intensity)          Set light brightness (0 to 100)
+   |-- get_image()                    Returns (frame, success_bool)
+   |-- get_state(type=None)           Returns MAVLink telemetry dict
+
+  Use "with rov:" for automatic connect, setup, and cleanup.
+
+================================================================================

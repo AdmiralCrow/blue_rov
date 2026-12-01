@@ -45,7 +45,7 @@ def connect_to_autopilot(ip, port):
     Example:
         >>> autopilot = connect_to_autopilot('192.168.2.1', '14550')
     """
-    autopilot = mavutil.mavlink_connection(f'udpin:{ip}:{port}')
+    autopilot = mavutil.mavlink_connection(f'udpin:0.0.0.0:{port}')
     autopilot.wait_heartbeat()  # Wait for a heartbeat to confirm the connection
     print(f'Successful MAVLink connection to: {ip}:{port}')
     return autopilot
