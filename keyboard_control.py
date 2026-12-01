@@ -36,7 +36,7 @@ from datetime import datetime
 
 THRUST = 25
 HEARTBEAT_TIMEOUT = 5
-SONAR_SAMPLES = 1024
+SONAR_SAMPLES = 1200
 PING_DISPLAY_SECONDS = 3
 
 SONAR_IP = '192.168.2.2'
@@ -192,7 +192,12 @@ if __name__ == "__main__":
             sonar = Ping360()
             sonar.connect_udp(SONAR_IP, SONAR_PORT)
             if sonar.initialize():
-                print("Ping360 sonar connected!")
+                sonar.set_gain_setting(1)
+                sonar.set_transmit_duration(80)
+                sonar.set_sample_period(80)
+                sonar.set_transmit_frequency(750)
+                sonar.set_number_of_samples(SONAR_SAMPLES)
+                print("Ping360 sonar connected (gain=1, freq=750kHz)")
             else:
                 print("Ping360 found but failed to initialize")
                 sonar = None

@@ -402,6 +402,16 @@ package to control a BlueROV2 underwater vehicle.
   The sonar connects to the Ping360 at 192.168.2.2:9092. If no sonar is
   detected, the controls still work without it.
 
+  SONAR CONFIGURATION:
+
+  Both keyboard_control.py and gui_control.py configure the Ping360 sonar
+  automatically after initialization with these parameters:
+    - gain_setting = 1 (normal — 0=low, 2=high)
+    - transmit_duration = 80 microseconds
+    - sample_period = 80 (2 us between samples)
+    - transmit_frequency = 750 kHz
+    - number_of_samples = 1200 (max resolution, range: 200-1200)
+
   SONAR DATA:
 
   Single pings (R) and continuous scans (T) are saved to the sonar_data/
@@ -428,7 +438,85 @@ package to control a BlueROV2 underwater vehicle.
 
 
 ================================================================================
-14. FULL EXAMPLE MISSION
+14. GUI CONTROLLER (PyQt5)
+================================================================================
+
+  gui_control.py is a custom PyQt5 GUI for controlling the BlueROV with a
+  graphical interface. It is NOT included in the shared repository — it is
+  a private file kept in .gitignore.
+
+  INSTALL DEPENDENCIES:
+
+      pip install PyQt5
+
+  RUN:
+
+      source ~/bluerov-env/bin/activate
+      python gui_control.py
+
+  LAYOUT:
+
+    TOP BAR:
+      Left:   Connection status (CONNECTED/DISCONNECTED) and depth reading
+      Center: Horizontal compass strip showing heading in degrees with
+              cardinal directions (N/S/E/W/NE/SE/SW/NW) — scrolls with
+              the ROV's heading like QGroundControl's compass bar
+      Right:  Lights status and battery percentage (color-coded:
+              green >50%, orange >20%, red <=20%)
+
+    CENTER:
+      Left:   Live camera feed (fills the main area)
+      Right:  Sonar display panel (220px wide)
+              - Shows last ping result (persists until next ping)
+              - Shows live continuous scan building up in real time
+
+    BOTTOM BAR:
+      Left:   Controls reference (key bindings)
+      Right:  ARMED/DISARMED status indicator
+
+  CONTROLS (same as keyboard controller):
+
+      W/S        Forward / Backward
+      A/D        Strafe Left / Right
+      Space/C    Ascend / Descend
+      Q/E        Rotate Left / Right
+      P          Toggle arm/disarm
+      L          Toggle lights on/off
+      G/H        Open / Close gripper
+      R          Single sonar ping (stays displayed)
+      T          Toggle continuous sonar scan (live updating)
+
+  SONAR FEATURES:
+
+    Single Ping (R):
+      Fires one sonar pulse forward and displays the echo intensity
+      in the sonar panel. The image stays visible until you ping again
+      or start continuous scanning. Saves both .npy and .png to
+      sonar_data/.
+
+    Continuous Scan (T):
+      Sweeps all 400 angles and displays the polar sonar image. The
+      display updates live every 10 angles so you can watch it build
+      up in real time. After each full sweep completes, the scan data
+      is saved to sonar_data/ as .npy and .png files. Press T again
+      to stop.
+
+  TELEMETRY:
+
+    The GUI reads MAVLink telemetry for:
+      - VFR_HUD:    Heading (compass) and altitude/depth
+      - SYS_STATUS: Battery voltage and remaining percentage
+
+  SAFETY:
+
+    The GUI includes emergency disarm on connection loss (5-second
+    heartbeat timeout) and on window close. The sonar operates
+    independently of the ROV connection — you can ping and scan even
+    if the ROV is disconnected.
+
+
+================================================================================
+15. FULL EXAMPLE MISSION
 ================================================================================
 
   See the included example files:
@@ -448,7 +536,7 @@ package to control a BlueROV2 underwater vehicle.
 
 
 ================================================================================
-15. TROUBLESHOOTING
+16. TROUBLESHOOTING
 ================================================================================
 
   PROBLEM: ping 192.168.2.2 fails
@@ -496,7 +584,7 @@ package to control a BlueROV2 underwater vehicle.
 
 
 ================================================================================
-16. API QUICK REFERENCE
+17. API QUICK REFERENCE
 ================================================================================
 
   BlueROV(rov_ip, rov_port, gripper_servo_n, lights_servo_n, camera_port)
