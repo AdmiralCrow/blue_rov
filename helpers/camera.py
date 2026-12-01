@@ -87,7 +87,7 @@ class Video:
         Returns:
             np.ndarray or None: The most recent frame, or None if no frame is available.
         """
-        if self.frame_available:
+        if self.frame_available():
             self.latest_frame = self._new_frame  # Update the latest frame
             self._new_frame = None  # Reset the new frame buffer
         return self.latest_frame

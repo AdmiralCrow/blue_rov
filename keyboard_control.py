@@ -28,9 +28,12 @@ from pynput import keyboard
 from brping import Ping360
 import threading
 import time
+import signal
+import atexit
 import cv2
 
 THRUST = 25
+HEARTBEAT_TIMEOUT = 5
 
 SONAR_IP = '192.168.2.2'
 SONAR_PORT = 9092
@@ -41,6 +44,24 @@ lights_on = False
 armed = False
 sonar = None
 sonar_scanning = False
+_rov_ref = None
+
+def emergency_stop():
+    global running
+    running = False
+    if _rov_ref is None:
+        return
+    try:
+        _rov_ref.move(0, 0, 0, 0)
+        _rov_ref.set_lights(0)
+        _rov_ref.disarm()
+    except:
+        pass
+    print("\n*** EMERGENCY STOP — DISARMED ***")
+
+def _signal_handler(sig, frame):
+    emergency_stop()
+    sys.exit(0)
 
 def on_press(key):
     try:
@@ -149,6 +170,11 @@ if __name__ == "__main__":
     )
 
     with rov:
+        _rov_ref = rov
+        atexit.register(emergency_stop)
+        signal.signal(signal.SIGTERM, _signal_handler)
+        signal.signal(signal.SIGHUP, _signal_handler)
+
         rov.set_lights(0)
 
         try:
@@ -183,8 +209,18 @@ if __name__ == "__main__":
         listener = keyboard.Listener(on_press=on_press, on_release=on_release)
         listener.start()
 
+        last_heartbeat = time.time()
+
         try:
             while running:
+                hb = rov.autopilot.recv_match(type='HEARTBEAT', blocking=False)
+                if hb:
+                    last_heartbeat = time.time()
+                elif time.time() - last_heartbeat > HEARTBEAT_TIMEOUT:
+                    print("\n*** CONNECTION LOST ***")
+                    emergency_stop()
+                    break
+
                 x, y, z, yaw = get_movement()
                 rov.move(x, y, z, yaw)
 

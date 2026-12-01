@@ -119,7 +119,7 @@ class BlueROV:
         Parameters:
             intensity (int): The intensity of the lights, ranging from 0 to 100. 
         """
-        intensity = 4 * utils.clip(intensity, 0, 100) + 1100 # Sends a pwd command to the servo, 1100 means off 1500 means on.
+        intensity = 8 * utils.clip(intensity, 0, 100) + 1100
         self.autopilot.set_servo(self.lights_servo_n, intensity)
 
 
