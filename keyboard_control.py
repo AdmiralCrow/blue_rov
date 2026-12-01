@@ -177,7 +177,7 @@ if __name__ == "__main__":
         rov_port='14550',
         gripper_servo_n=2,
         lights_servo_n=13,
-        camera_port=4777
+        camera_port=5600
     )
 
     with rov:
