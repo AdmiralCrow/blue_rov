@@ -260,9 +260,10 @@ if __name__ == "__main__":
                             ts = datetime.now().strftime('%Y%m%d_%H%M%S')
                             np.save(f'sonar_data/ping_{ts}.npy', data)
                             ping_img = render_ping(data)
+                            cv2.imwrite(f'sonar_data/ping_{ts}.png', ping_img)
                             cv2.imshow('Sonar Ping', ping_img)
                             ping_snapshot_time = time.time()
-                            print(f"Ping: {len(data)} samples, strongest: {strongest} — saved sonar_data/ping_{ts}.npy")
+                            print(f"Ping: {len(data)} samples, strongest: {strongest} — saved sonar_data/ping_{ts}")
                         else:
                             print("Sonar: no response")
                     else:
