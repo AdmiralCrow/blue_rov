@@ -37,6 +37,7 @@ from datetime import datetime
 THRUST = 25
 HEARTBEAT_TIMEOUT = 5
 SONAR_SAMPLES = 1024
+PING_DISPLAY_SECONDS = 3
 
 SONAR_IP = '192.168.2.2'
 SONAR_PORT = 9092
@@ -48,6 +49,9 @@ armed = False
 sonar = None
 sonar_scanning = False
 _rov_ref = None
+
+sonar_display = None
+sonar_display_lock = threading.Lock()
 
 def emergency_stop():
     global running
@@ -104,19 +108,17 @@ def get_movement():
 
     return x, y, z, yaw
 
-def video_loop(rov):
-    global running
-    while running:
-        frame, ret = rov.get_image()
-        if ret:
-            cv2.imshow('BlueROV Camera', frame)
-        if cv2.waitKey(20) & 0xFF == 27:
-            running = False
-            break
-    cv2.destroyAllWindows()
+def render_ping(data):
+    h, w = 120, len(data)
+    img = np.zeros((h, w), dtype=np.uint8)
+    for x in range(w):
+        bar_h = int(data[x] * h / 255)
+        if bar_h > 0:
+            img[h - bar_h:, x] = data[x]
+    return cv2.applyColorMap(img, cv2.COLORMAP_JET)
 
 def sonar_loop(sonar_dev):
-    global running, sonar_scanning
+    global running, sonar_scanning, sonar_display
     scan_data = np.zeros((400, SONAR_SAMPLES), dtype=np.uint8)
 
     while running:
@@ -145,16 +147,15 @@ def sonar_loop(sonar_dev):
                         sonar_img[y, x] = scan_data[angle, r_idx]
 
             colored = cv2.applyColorMap(sonar_img, cv2.COLORMAP_JET)
-            cv2.imshow('Ping360 Sonar', colored)
-            cv2.waitKey(1)
+
+            with sonar_display_lock:
+                sonar_display = colored.copy()
 
             os.makedirs('sonar_data', exist_ok=True)
             ts = datetime.now().strftime('%Y%m%d_%H%M%S')
             np.save(f'sonar_data/scan_{ts}.npy', scan_data)
             cv2.imwrite(f'sonar_data/scan_{ts}.png', colored)
             print(f"Scan saved: sonar_data/scan_{ts}")
-
-    cv2.destroyWindow('Ping360 Sonar')
 
 if __name__ == "__main__":
     print("Close QGroundControl if it's open!")
@@ -199,15 +200,6 @@ if __name__ == "__main__":
             print(f"Sonar not available ({e})")
             sonar = None
 
-        try:
-            video_thread = threading.Thread(target=video_loop, args=(rov,))
-            video_thread.daemon = True
-            video_thread.start()
-            print("Camera started.")
-        except Exception as e:
-            video_thread = None
-            print(f"Camera failed ({e})")
-
         sonar_thread = None
         if sonar:
             sonar_thread = threading.Thread(target=sonar_loop, args=(sonar,))
@@ -220,6 +212,7 @@ if __name__ == "__main__":
         listener.start()
 
         last_heartbeat = time.time()
+        ping_snapshot_time = 0
 
         try:
             while running:
@@ -233,6 +226,22 @@ if __name__ == "__main__":
 
                 x, y, z, yaw = get_movement()
                 rov.move(x, y, z, yaw)
+
+                # Live camera feed (must be on main thread for macOS)
+                frame, ret = rov.get_image()
+                if ret:
+                    cv2.imshow('BlueROV Camera', frame)
+
+                # Live sonar display from background scan thread
+                with sonar_display_lock:
+                    if sonar_display is not None:
+                        cv2.imshow('Ping360 Sonar', sonar_display)
+                        sonar_display = None
+
+                # Auto-close ping snapshot after a few seconds
+                if ping_snapshot_time and time.time() - ping_snapshot_time > PING_DISPLAY_SECONDS:
+                    cv2.destroyWindow('Sonar Ping')
+                    ping_snapshot_time = 0
 
                 if 'l' in keys_pressed:
                     keys_pressed.discard('l')
@@ -250,7 +259,10 @@ if __name__ == "__main__":
                             os.makedirs('sonar_data', exist_ok=True)
                             ts = datetime.now().strftime('%Y%m%d_%H%M%S')
                             np.save(f'sonar_data/ping_{ts}.npy', data)
-                            print(f"Ping forward: {len(data)} samples, strongest: {strongest} — saved sonar_data/ping_{ts}.npy")
+                            ping_img = render_ping(data)
+                            cv2.imshow('Sonar Ping', ping_img)
+                            ping_snapshot_time = time.time()
+                            print(f"Ping: {len(data)} samples, strongest: {strongest} — saved sonar_data/ping_{ts}.npy")
                         else:
                             print("Sonar: no response")
                     else:
@@ -261,6 +273,8 @@ if __name__ == "__main__":
                     if sonar:
                         sonar_scanning = not sonar_scanning
                         print(f"Continuous sonar {'ON' if sonar_scanning else 'OFF'}")
+                        if not sonar_scanning:
+                            cv2.destroyWindow('Ping360 Sonar')
                     else:
                         print("Sonar not connected")
 
@@ -275,7 +289,7 @@ if __name__ == "__main__":
                         rov.disarm()
                         print("DISARMED")
 
-                time.sleep(0.05)
+                cv2.waitKey(50)
 
         except KeyboardInterrupt:
             pass
@@ -287,8 +301,7 @@ if __name__ == "__main__":
         rov.disarm()
         sonar_scanning = False
         listener.stop()
-        if video_thread:
-            video_thread.join(timeout=2)
         if sonar_thread:
             sonar_thread.join(timeout=2)
+        cv2.destroyAllWindows()
         print("Done.")
