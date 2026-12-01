@@ -231,6 +231,7 @@ if __name__ == "__main__":
 
                 x, y, z, yaw = get_movement()
                 rov.move(x, y, z, yaw)
+                rov.set_lights(100 if lights_on else 0)
 
                 # Live camera feed (must be on main thread for macOS)
                 frame, ret = rov.get_image()
