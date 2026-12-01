@@ -64,6 +64,14 @@ package to control a BlueROV2 underwater vehicle.
     This installs: numpy, opencv-python, opencv-contrib-python, PyGObject,
     and pymavlink.
 
+    For the keyboard controller, also install:
+
+      pip install pynput bluerobotics-ping
+
+    For the GUI controller, also install:
+
+      pip install PyQt5
+
   Step 5 - Verify GStreamer works:
 
       python3 -c "import gi; gi.require_version('Gst', '1.0')"
@@ -151,7 +159,7 @@ package to control a BlueROV2 underwater vehicle.
           rov_port='14550',
           gripper_servo_n=2,
           lights_servo_n=13,
-          camera_port=4777
+          camera_port=5600
       )
 
       with rov:
@@ -393,6 +401,30 @@ package to control a BlueROV2 underwater vehicle.
 
   The sonar connects to the Ping360 at 192.168.2.2:9092. If no sonar is
   detected, the controls still work without it.
+
+  SONAR DATA:
+
+  Single pings (R) and continuous scans (T) are saved to the sonar_data/
+  directory:
+    - ping_YYYYMMDD_HHMMSS.npy  — raw 1024-sample numpy array
+    - ping_YYYYMMDD_HHMMSS.png  — rendered color intensity image
+    - scan_YYYYMMDD_HHMMSS.npy  — full 400x1024 scan matrix
+    - scan_YYYYMMDD_HHMMSS.png  — rendered polar sonar image
+
+  To load saved sonar data:
+
+      import numpy as np
+      data = np.load('sonar_data/ping_20261201_143022.npy')
+
+  SAFETY FEATURES:
+
+  The keyboard controller includes automatic emergency disarm:
+    - If MAVLink heartbeats stop for 5 seconds (connection loss)
+    - If the terminal is closed (SIGTERM/SIGHUP)
+    - If the Python process exits (atexit handler)
+
+  On any of these events, the ROV immediately stops all motors, turns off
+  lights, and disarms.
 
 
 ================================================================================
