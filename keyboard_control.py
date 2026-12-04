@@ -37,6 +37,9 @@ from datetime import datetime
 THRUST = 25
 HEARTBEAT_TIMEOUT = 5
 SONAR_SAMPLES = 1200
+SONAR_RANGE_M = 20
+SONAR_ANGLE_STEP = 2
+SONAR_SAMPLE_PERIOD = int(2 * SONAR_RANGE_M / (SONAR_SAMPLES * 25e-9 * 1500))
 PING_DISPLAY_SECONDS = 3
 
 SONAR_IP = '192.168.2.2'
@@ -126,26 +129,28 @@ def sonar_loop(sonar_dev):
             time.sleep(0.1)
             continue
 
-        for angle in range(400):
+        for angle in range(0, 400, SONAR_ANGLE_STEP):
             if not running or not sonar_scanning:
                 break
             response = sonar_dev.transmitAngle(angle)
             if response:
                 samples = np.frombuffer(response.data, dtype=np.uint8)
                 n = min(len(samples), SONAR_SAMPLES)
-                scan_data[angle, :n] = samples[:n]
+                for a in range(angle, min(angle + SONAR_ANGLE_STEP, 400)):
+                    scan_data[a, :n] = samples[:n]
 
         if sonar_scanning:
-            img_size = 400
-            sonar_img = np.zeros((img_size, img_size), dtype=np.uint8)
+            size = 400
+            sonar_img = np.zeros((size, size), dtype=np.uint8)
             for angle in range(400):
                 theta = angle * 2 * np.pi / 400
+                cos_t, sin_t = np.cos(theta), np.sin(theta)
                 for r_idx in range(0, SONAR_SAMPLES, 3):
-                    x = int(img_size / 2 + (r_idx / SONAR_SAMPLES) * (img_size / 2) * np.cos(theta))
-                    y = int(img_size / 2 + (r_idx / SONAR_SAMPLES) * (img_size / 2) * np.sin(theta))
-                    if 0 <= x < img_size and 0 <= y < img_size:
+                    frac = r_idx / SONAR_SAMPLES
+                    x = int(size / 2 + (frac * (size / 2) * cos_t))
+                    y = int(size / 2 + (frac * (size / 2) * sin_t))
+                    if 0 <= x < size and 0 <= y < size:
                         sonar_img[y, x] = scan_data[angle, r_idx]
-
             colored = cv2.applyColorMap(sonar_img, cv2.COLORMAP_JET)
 
             with sonar_display_lock:
@@ -194,10 +199,10 @@ if __name__ == "__main__":
             if sonar.initialize():
                 sonar.set_gain_setting(1)
                 sonar.set_transmit_duration(80)
-                sonar.set_sample_period(80)
+                sonar.set_sample_period(SONAR_SAMPLE_PERIOD)
                 sonar.set_transmit_frequency(750)
                 sonar.set_number_of_samples(SONAR_SAMPLES)
-                print("Ping360 sonar connected (gain=1, freq=750kHz)")
+                print(f"Ping360 sonar connected (gain=1, freq=750kHz, range~{SONAR_RANGE_M}m)")
             else:
                 print("Ping360 found but failed to initialize")
                 sonar = None
