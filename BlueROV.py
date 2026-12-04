@@ -36,6 +36,7 @@ class BlueROV:
         self.set_gripper_connect(self.gripper_servo_n)
         self.camera = camera.Video(ip_address=self.rov_ip, port=self.camera_port)
         self.look_at(0, 0, 0)
+        return self
 
     
     def __exit__(self, exc_type, exc_value, traceback):

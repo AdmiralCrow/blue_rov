@@ -55,6 +55,7 @@ _rov_ref = None
 
 sonar_display = None
 sonar_display_lock = threading.Lock()
+sonar_device_lock = threading.Lock()
 
 def emergency_stop():
     global running
@@ -132,8 +133,9 @@ def sonar_loop(sonar_dev):
         for angle in range(0, 400, SONAR_ANGLE_STEP):
             if not running or not sonar_scanning:
                 break
-            response = sonar_dev.transmitAngle(angle)
-            if response:
+            with sonar_device_lock:
+                response = sonar_dev.transmitAngle(angle)
+            if response and hasattr(response, 'data'):
                 samples = np.frombuffer(response.data, dtype=np.uint8)
                 n = min(len(samples), SONAR_SAMPLES)
                 for a in range(angle, min(angle + SONAR_ANGLE_STEP, 400)):
@@ -263,8 +265,9 @@ if __name__ == "__main__":
                 if 'r' in keys_pressed:
                     keys_pressed.discard('r')
                     if sonar:
-                        response = sonar.transmitAngle(0)
-                        if response:
+                        with sonar_device_lock:
+                            response = sonar.transmitAngle(0)
+                        if response and hasattr(response, 'data'):
                             data = np.frombuffer(response.data, dtype=np.uint8)
                             strongest = int(data.max()) if len(data) else 0
                             os.makedirs('sonar_data', exist_ok=True)
